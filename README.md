@@ -22,16 +22,21 @@ Aplikace důsledně dodržuje **Clean Architecture** a reaktivní tok dat. Cíle
 -   **Správa aktiv:** Normalizovaná databáze tickerů s vazbou na historii obchodů.
 -   **Cenová historie:** Možnost sledovat a editovat vývoj tržní ceny v čase pro každé aktivum zvlášť.
 -   **Moderní UX:** Integrace `ModalBottomSheet` pro editační flow a Lottie animace pro potvrzení úspěšných akcí.
--   **Vizuální identita:** Vlastní paleta (Midnight Navy & Muted Gold) na pergamenovém podkladu.
+-   **Vizuální identita:** Vlastní paleta (Midnight Navy & Muted Gold) na pergamenovém podkladu, plnohodnotný tmavý režim a tabulkové číslice.
+-   **Více měn:** Aktiva v CZK / EUR / USD, ruční směnné kurzy (DataStore) a přepočet celého portfolia do CZK.
+-   **Alokace a grafy:** Prstencový graf podle pozic, měn i typu aktiva; graf vývoje ceny s průměrnou nákupní cenou (vlastní Canvas).
+-   **Import tabulky:** CSV soubor nebo buňky zkopírované ze sheetu → náhled s upozorněními → import (volitelně nahradí dřívější historii).
+-   **Přesné výpočty:** Metoda průměrné nákupní ceny, realizovaný zisk z prodejů, validace prodeje nad rámec držby.
+-   **Dashboard:** Filtrace podle typu, řazení, hledání, nejlepší/nejslabší pozice, váha pozice v portfoliu.
 
 ---
 
 ## 🚀 TODO / Roadmap
 
 - [ ] **Synchronizace s API:** Nahrazení manuálního zadávání cen integrací s externím poskytovatelem tržních dat.
-- [ ] **Grafy a vizualizace:** Implementace interaktivních grafů vývoje portfolia pomocí Compose Charts.
-- [ ] **Více měn (Multi-currency):** Podpora pro nákupy v USD/EUR a automatický přepočet dle aktuálního kurzu ČNB.
-- [ ] **Kategorie a filtrace:** Možnost rozdělit aktiva na akcie, krypto, ETF a sledovat alokaci portfolia.
+- [x] **Grafy a vizualizace:** Implementace interaktivních grafů vývoje portfolia pomocí Compose Charts.
+- [x] **Více měn (Multi-currency):** Podpora pro nákupy v USD/EUR a přepočet dle ručně zadaného kurzu (automatické stažení kurzu ČNB zbývá).
+- [x] **Kategorie a filtrace:** Možnost rozdělit aktiva na akcie, krypto, ETF a sledovat alokaci portfolia.
 - [ ] **Unit & UI Testy:** Zvýšení pokrytí kódu testy (zejména doménové logiky výpočtů).
 
 ---

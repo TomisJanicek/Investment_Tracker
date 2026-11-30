@@ -1,5 +1,6 @@
 package cz.tomasjanicek.investment_tracker.presentation.manage_prices
 
+import cz.tomasjanicek.investment_tracker.domain.model.Currency
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalTime
@@ -19,7 +20,11 @@ data class ManagePricesUiState(
     val priceInput: String = "",
     val selectedDate: LocalDate = LocalDate.now(),
     val selectedTime: LocalTime = LocalTime.now()
-)
+) {
+    /** Měna právě rozbaleného aktiva (pro popisky formuláře). */
+    val expandedCurrency: Currency
+        get() = prices.firstOrNull { it.ticker == expandedTicker }?.currency ?: Currency.BASE
+}
 
 enum class BottomSheetMode {
     ADD, EDIT, DELETE
@@ -27,6 +32,8 @@ enum class BottomSheetMode {
 
 data class AssetPriceUiModel(
     val ticker: String,
+    val name: String = ticker,
+    val currency: Currency = Currency.BASE,
     val currentPrice: BigDecimal,
     val history: List<PriceHistoryUiModel> = emptyList()
 )

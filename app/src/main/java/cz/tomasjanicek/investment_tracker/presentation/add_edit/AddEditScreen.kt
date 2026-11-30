@@ -21,6 +21,7 @@ import cz.tomasjanicek.investment_tracker.ui.common.ExpressiveDatePickerField
 import cz.tomasjanicek.investment_tracker.ui.common.ExpressiveTimePickerField
 import com.lottiefiles.dotlottie.core.compose.ui.DotLottieAnimation
 import com.lottiefiles.dotlottie.core.util.DotLottieSource
+import cz.tomasjanicek.investment_tracker.ui.common.Formatters
 import kotlinx.coroutines.flow.Flow
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,7 +78,10 @@ fun AddEditScreen(
                     OutlinedTextField(
                         value = state.ticker,
                         onValueChange = { onAction(AddEditAction.OnTickerChanged(it)) },
-                        label = { Text("Ticker (např. AAPL, BTC)") },
+                        label = { Text("Ticker / ISIN") },
+                    supportingText = state.selectedAsset?.let { asset ->
+                        { Text("${asset.name} · ${asset.currency.code}") }
+                    },
                         modifier = Modifier
                             .fillMaxWidth()
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, true),
@@ -99,7 +103,8 @@ fun AddEditScreen(
 
                     if (state.isTickerEnabled && state.definedAssets.isNotEmpty()) {
                         val filteredOptions = state.definedAssets.filter {
-                            it.ticker.contains(state.ticker, ignoreCase = true)
+                            it.ticker.contains(state.ticker, ignoreCase = true) ||
+                                it.name.contains(state.ticker, ignoreCase = true)
                         }
                         if (filteredOptions.isNotEmpty()) {
                             ExposedDropdownMenu(
@@ -113,12 +118,12 @@ fun AddEditScreen(
                                         text = {
                                             Column {
                                                 Text(
-                                                    text = asset.ticker, 
+                                                    text = asset.name,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.primary // Midnight Navy
+                                                    color = MaterialTheme.colorScheme.onSurface
                                                 )
                                                 Text(
-                                                    text = asset.name, 
+                                                    text = "${asset.ticker} · ${asset.currency.code}",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -214,11 +219,32 @@ fun AddEditScreen(
                     )
                 )
 
+                // Způsob zadání ceny
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    PriceInputMode.entries.forEachIndexed { index, mode ->
+                        SegmentedButton(
+                            selected = state.priceMode == mode,
+                            onClick = { onAction(AddEditAction.OnPriceModeChanged(mode)) },
+                            shape = SegmentedButtonDefaults.itemShape(index, PriceInputMode.entries.size),
+                            colors = SegmentedButtonDefaults.colors(
+                                activeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                activeContentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        ) { Text(mode.label) }
+                    }
+                }
+
                 // Cena
                 OutlinedTextField(
                     value = state.price,
                     onValueChange = { onAction(AddEditAction.OnPriceChanged(it)) },
-                    label = { Text("Cena za kus (CZK)") },
+                    label = {
+                        Text(
+                            if (state.priceMode == PriceInputMode.PER_UNIT) "Cena za kus (${state.currency.code})"
+                            else "Celková částka (${state.currency.code})"
+                        )
+                    },
+                    suffix = { Text(state.currency.symbol) },
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -229,6 +255,9 @@ fun AddEditScreen(
                         cursorColor = MaterialTheme.colorScheme.secondary
                     )
                 )
+
+                // Živý náhled obchodu
+                TradePreview(state)
 
                 // Datum a Čas
                 Row(
@@ -250,11 +279,18 @@ fun AddEditScreen(
                 }
 
                 if (state.errorMessage != null) {
-                    Text(
-                        text = state.errorMessage,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.1f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = state.errorMessage,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.weight(1f))
@@ -298,6 +334,42 @@ fun AddEditScreen(
                         modifier = Modifier.size(250.dp)
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TradePreview(state: AddEditUiState) {
+    val total = state.totalAmount
+    val unit = state.unitPrice
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    if (state.type == "BUY") "Zaplatíš" else "Obdržíš",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    total?.let { Formatters.money(it, state.currency) } ?: "—",
+                    style = MaterialTheme.typography.titleLarge
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    "Za kus",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    unit?.let { Formatters.price(it, state.currency) } ?: "—",
+                    style = MaterialTheme.typography.titleSmall
+                )
             }
         }
     }

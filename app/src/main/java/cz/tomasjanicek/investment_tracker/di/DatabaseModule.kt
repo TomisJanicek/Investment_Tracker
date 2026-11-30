@@ -1,8 +1,13 @@
 package cz.tomasjanicek.investment_tracker.di
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import cz.tomasjanicek.investment_tracker.data.local.InvestmentDatabase
+import cz.tomasjanicek.investment_tracker.data.local.MIGRATION_2_3
 import cz.tomasjanicek.investment_tracker.data.local.dao.PortfolioDao
 import dagger.Module
 import dagger.Provides
@@ -23,6 +28,7 @@ object DatabaseModule {
             InvestmentDatabase::class.java,
             "investment_tracker.db"
         )
+        .addMigrations(MIGRATION_2_3)
         .fallbackToDestructiveMigration()
         .build()
     }
@@ -32,4 +38,11 @@ object DatabaseModule {
     fun providePortfolioDao(database: InvestmentDatabase): PortfolioDao {
         return database.dao
     }
+
+    @Provides
+    @Singleton
+    fun provideSettingsDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create {
+            context.preferencesDataStoreFile("investment_settings")
+        }
 }

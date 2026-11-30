@@ -12,6 +12,7 @@ sealed interface AddEditAction {
     data class OnTimeChanged(val time: LocalTime) : AddEditAction
     data class OnDropdownExpandedChanged(val expanded: Boolean) : AddEditAction
     data class OnTypeDropdownExpandedChanged(val expanded: Boolean) : AddEditAction
+    data class OnPriceModeChanged(val mode: PriceInputMode) : AddEditAction
     data object OnSaveClicked : AddEditAction
     data object OnBackClicked : AddEditAction
 }

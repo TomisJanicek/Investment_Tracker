@@ -2,6 +2,9 @@ package cz.tomasjanicek.investment_tracker.presentation.manage_assets
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cz.tomasjanicek.investment_tracker.domain.model.AssetCategory
+import cz.tomasjanicek.investment_tracker.domain.model.AssetDefinitionDomainModel
+import cz.tomasjanicek.investment_tracker.domain.model.Currency
 import cz.tomasjanicek.investment_tracker.domain.usecase.DeleteAssetDefinitionUseCase
 import cz.tomasjanicek.investment_tracker.domain.usecase.GetDefinedAssetsUseCase
 import cz.tomasjanicek.investment_tracker.domain.usecase.UpsertAssetDefinitionUseCase
@@ -40,6 +43,11 @@ class ManageAssetsViewModel @Inject constructor(
                     bottomSheetMode = AssetBottomSheetMode.ADD,
                     tickerInput = "",
                     nameInput = "",
+                    currencyInput = Currency.BASE,
+                    categoryInput = AssetCategory.STOCK,
+                    exchangeInput = "",
+                    noteInput = "",
+                    errorMessage = null,
                     targetAsset = null
                 ) }
             }
@@ -49,7 +57,12 @@ class ManageAssetsViewModel @Inject constructor(
                     bottomSheetMode = AssetBottomSheetMode.EDIT,
                     targetAsset = action.asset,
                     tickerInput = action.asset.ticker,
-                    nameInput = action.asset.name
+                    nameInput = action.asset.name,
+                    currencyInput = action.asset.currency,
+                    categoryInput = action.asset.category,
+                    exchangeInput = action.asset.exchange.orEmpty(),
+                    noteInput = action.asset.note.orEmpty(),
+                    errorMessage = null
                 ) }
             }
             is ManageAssetsAction.OnShowDeleteSheet -> {
@@ -62,6 +75,10 @@ class ManageAssetsViewModel @Inject constructor(
             ManageAssetsAction.OnDismissSheet -> _uiState.update { it.copy(isBottomSheetVisible = false) }
             is ManageAssetsAction.OnTickerInputChanged -> _uiState.update { it.copy(tickerInput = action.ticker) }
             is ManageAssetsAction.OnNameInputChanged -> _uiState.update { it.copy(nameInput = action.name) }
+            is ManageAssetsAction.OnCurrencyChanged -> _uiState.update { it.copy(currencyInput = action.currency) }
+            is ManageAssetsAction.OnCategoryChanged -> _uiState.update { it.copy(categoryInput = action.category) }
+            is ManageAssetsAction.OnExchangeInputChanged -> _uiState.update { it.copy(exchangeInput = action.exchange) }
+            is ManageAssetsAction.OnNoteInputChanged -> _uiState.update { it.copy(noteInput = action.note) }
             ManageAssetsAction.OnConfirmClicked -> handleConfirm()
             ManageAssetsAction.OnBackClicked -> {
                 viewModelScope.launch { _events.send(ManageAssetsEvent.NavigateBack) }
@@ -76,7 +93,16 @@ class ManageAssetsViewModel @Inject constructor(
             try {
                 when (state.bottomSheetMode) {
                     AssetBottomSheetMode.ADD, AssetBottomSheetMode.EDIT -> {
-                        upsertAssetDefinitionUseCase(state.tickerInput, state.nameInput)
+                        upsertAssetDefinitionUseCase(
+                            AssetDefinitionDomainModel(
+                                ticker = state.tickerInput,
+                                name = state.nameInput,
+                                currency = state.currencyInput,
+                                category = state.categoryInput,
+                                exchange = state.exchangeInput,
+                                note = state.noteInput
+                            )
+                        )
                     }
                     AssetBottomSheetMode.DELETE -> {
                         state.targetAsset?.let { deleteAssetDefinitionUseCase(it.ticker) }
@@ -84,7 +110,7 @@ class ManageAssetsViewModel @Inject constructor(
                 }
                 _uiState.update { it.copy(isBottomSheetVisible = false, isSaving = false) }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isSaving = false) }
+                _uiState.update { it.copy(isSaving = false, errorMessage = e.message) }
             }
         }
     }

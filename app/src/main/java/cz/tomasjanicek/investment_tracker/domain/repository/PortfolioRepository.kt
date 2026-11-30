@@ -106,12 +106,25 @@ interface PortfolioRepository {
     fun getAllDefinedAssets(): Flow<List<AssetDefinitionDomainModel>>
 
     /**
-     * Vytvoří nebo upraví definici aktiva.
+     * Vrací definici aktiva (nebo null, pokud ještě neexistuje).
      */
-    suspend fun upsertAssetDefinition(ticker: String, name: String)
+    suspend fun getAssetDefinition(ticker: String): AssetDefinitionDomainModel?
+
+    /**
+     * Vytvoří nebo upraví definici aktiva včetně metadat (měna, kategorie, burza, poznámka).
+     */
+    suspend fun upsertAssetDefinition(definition: AssetDefinitionDomainModel)
 
     /**
      * Odstraní definici aktiva.
      */
     suspend fun deleteAssetDefinition(ticker: String)
+
+    // --- HROMADNÉ OPERACE (IMPORT) ---
+
+    /**
+     * Odstraní všechny transakce a cenovou historii daného aktiva
+     * (používá se při importu v režimu "nahradit").
+     */
+    suspend fun clearAssetHistory(ticker: String)
 }

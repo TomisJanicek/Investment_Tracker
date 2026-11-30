@@ -4,6 +4,7 @@ import java.math.BigDecimal
 
 /**
  * Doménová reprezentace jedné otevřené pozice v portfoliu (např. AAPL, BTC).
+ * Všechny peněžní hodnoty jsou v NATIVNÍ měně aktiva ([currency]).
  */
 data class AssetDomainModel(
     val ticker: String,
@@ -11,8 +12,16 @@ data class AssetDomainModel(
     val currentPrice: BigDecimal,
     val totalQuantity: BigDecimal,
     /**
-     * Celková částka (v CZK), která byla do aktiva reálně investována.
-     * Počítá se agregací z historie nákupů a je ponížena při částečných prodejích (cost basis).
+     * Pořizovací hodnota (cost basis) aktuálně držených kusů.
+     * Při prodeji se snižuje metodou průměrné nákupní ceny.
      */
-    val totalInvested: BigDecimal
-)
+    val totalInvested: BigDecimal,
+    val currency: Currency = Currency.BASE,
+    val category: AssetCategory = AssetCategory.STOCK,
+    val exchange: String? = null,
+    val note: String? = null,
+    /** Již realizovaný zisk/ztráta z prodejů. */
+    val realizedProfit: BigDecimal = BigDecimal.ZERO
+) {
+    val currentValue: BigDecimal get() = currentPrice.multiply(totalQuantity)
+}

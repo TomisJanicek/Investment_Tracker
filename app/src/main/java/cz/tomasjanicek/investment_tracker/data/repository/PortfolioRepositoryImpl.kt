@@ -4,12 +4,12 @@ import cz.tomasjanicek.investment_tracker.data.local.dao.PortfolioDao
 import cz.tomasjanicek.investment_tracker.data.local.entity.AssetEntity
 import cz.tomasjanicek.investment_tracker.data.local.entity.AssetPriceEntity
 import cz.tomasjanicek.investment_tracker.data.local.entity.TransactionEntity
+import cz.tomasjanicek.investment_tracker.domain.calculation.PositionCalculator
 import cz.tomasjanicek.investment_tracker.domain.model.*
 import cz.tomasjanicek.investment_tracker.domain.repository.PortfolioRepository
 import kotlinx.coroutines.flow.*
 import java.math.BigDecimal
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
 class PortfolioRepositoryImpl @Inject constructor(
@@ -32,36 +32,28 @@ class PortfolioRepositoryImpl @Inject constructor(
 
     override fun getAllAssets(): Flow<List<AssetDomainModel>> {
         return combine(
-            dao.getAllTransactions(), 
+            dao.getAllTransactions(),
             getPrices(),
             dao.getAllAssets()
         ) { transactions, prices, assets ->
             val assetMap = assets.associateBy { it.ticker }
-            
+
             transactions.groupBy { it.ticker }.map { (ticker, txList) ->
-                val name = assetMap[ticker]?.name ?: txList.firstOrNull()?.name ?: ticker
-                val price = prices[ticker] ?: BigDecimal.ZERO
-
-                var totalQty = BigDecimal.ZERO
-                var totalInvested = BigDecimal.ZERO
-
-                for (tx in txList) {
-                    if (tx.type == "BUY") {
-                        totalQty = totalQty.add(tx.quantity)
-                        totalInvested = totalInvested.add(tx.quantity.multiply(tx.pricePerShare))
-                    } else if (tx.type == "SELL") {
-                        totalQty = totalQty.subtract(tx.quantity)
-                        val costBasisOfSold = tx.quantity.multiply(tx.pricePerShare)
-                        totalInvested = totalInvested.subtract(costBasisOfSold).max(BigDecimal.ZERO)
-                    }
-                }
+                val entity = assetMap[ticker]
+                // Výpočet pozice je čistá doménová logika (average cost) – repozitář jen mapuje data.
+                val position = PositionCalculator.calculate(txList.map { it.toTrade() })
 
                 AssetDomainModel(
                     ticker = ticker,
-                    name = name,
-                    currentPrice = price,
-                    totalQuantity = totalQty,
-                    totalInvested = totalInvested
+                    name = entity?.name ?: txList.firstOrNull()?.name ?: ticker,
+                    currentPrice = prices[ticker] ?: BigDecimal.ZERO,
+                    totalQuantity = position.quantity,
+                    totalInvested = position.costBasis,
+                    currency = Currency.fromCode(entity?.currency),
+                    category = AssetCategory.fromStorage(entity?.category),
+                    exchange = entity?.exchange,
+                    note = entity?.note,
+                    realizedProfit = position.realizedProfit
                 )
             }.filter { it.totalQuantity > BigDecimal.ZERO }
         }
@@ -70,36 +62,34 @@ class PortfolioRepositoryImpl @Inject constructor(
     override fun getAssetDetails(ticker: String): Flow<AssetDetailDomainModel> {
         val tickerUpper = ticker.uppercase()
         return combine(
-            dao.getTransactionsForTicker(tickerUpper), 
+            dao.getTransactionsForTicker(tickerUpper),
             getPrices(),
             dao.getAllAssets()
         ) { transactions, prices, assets ->
-            val assetName = assets.find { it.ticker == tickerUpper }?.name ?: transactions.firstOrNull()?.name ?: tickerUpper
-            val price = prices[tickerUpper] ?: BigDecimal.ZERO
-
-            var totalQty = BigDecimal.ZERO
-            val domainTxs = transactions.map { tx ->
-                if (tx.type == "BUY") {
-                    totalQty = totalQty.add(tx.quantity)
-                } else if (tx.type == "SELL") {
-                    totalQty = totalQty.subtract(tx.quantity)
-                }
-
-                TransactionDomainModel(
-                    id = tx.id,
-                    type = tx.type,
-                    quantity = tx.quantity,
-                    pricePerShare = tx.pricePerShare,
-                    dateFormatted = tx.timestamp.format(DateTimeFormatter.ofPattern("dd. MM. yyyy HH:mm"))
-                )
-            }
+            val entity = assets.find { it.ticker == tickerUpper }
+            val position = PositionCalculator.calculate(transactions.map { it.toTrade() })
 
             AssetDetailDomainModel(
                 ticker = tickerUpper,
-                name = assetName,
-                currentPrice = price,
-                totalQuantity = totalQty,
-                transactions = domainTxs
+                name = entity?.name ?: transactions.firstOrNull()?.name ?: tickerUpper,
+                currentPrice = prices[tickerUpper] ?: BigDecimal.ZERO,
+                totalQuantity = position.quantity,
+                transactions = transactions.map { tx ->
+                    TransactionDomainModel(
+                        id = tx.id,
+                        type = tx.type,
+                        quantity = tx.quantity,
+                        pricePerShare = tx.pricePerShare,
+                        timestamp = tx.timestamp
+                    )
+                },
+                totalInvested = position.costBasis,
+                averageBuyPrice = position.averagePrice,
+                realizedProfit = position.realizedProfit,
+                currency = Currency.fromCode(entity?.currency),
+                category = AssetCategory.fromStorage(entity?.category),
+                exchange = entity?.exchange,
+                note = entity?.note
             )
         }
     }
@@ -112,15 +102,10 @@ class PortfolioRepositoryImpl @Inject constructor(
         timestamp: LocalDateTime
     ) {
         val tickerUpper = ticker.uppercase()
-        
+
         // Zjistíme, zda už aktivum máme definované, abychom použili jeho název
         val existingAsset = dao.getAssetByTicker(tickerUpper)
-        val name = existingAsset?.name ?: when (tickerUpper) {
-            "AAPL" -> "Apple Inc."
-            "BTC" -> "Bitcoin"
-            "SXR8" -> "S&P 500 ETF (iShares)"
-            else -> tickerUpper
-        }
+        val name = existingAsset?.name ?: tickerUpper
 
         // Pokud aktivum neexistuje, vytvoříme ho (automatické založení)
         if (existingAsset == null) {
@@ -167,20 +152,51 @@ class PortfolioRepositoryImpl @Inject constructor(
     }
 
     override fun getAllDefinedAssets(): Flow<List<AssetDefinitionDomainModel>> {
-        return dao.getAllAssets().map { entities ->
-            entities.map { AssetDefinitionDomainModel(it.ticker, it.name) }
-        }
+        return dao.getAllAssets().map { entities -> entities.map { it.toDomain() } }
     }
 
-    override suspend fun upsertAssetDefinition(ticker: String, name: String) {
-        dao.upsertAsset(AssetEntity(ticker.uppercase(), name))
+    override suspend fun getAssetDefinition(ticker: String): AssetDefinitionDomainModel? =
+        dao.getAssetByTicker(ticker.uppercase())?.toDomain()
+
+    override suspend fun upsertAssetDefinition(definition: AssetDefinitionDomainModel) {
+        dao.upsertAsset(
+            AssetEntity(
+                ticker = definition.ticker.uppercase(),
+                name = definition.name,
+                category = definition.category.name,
+                currency = definition.currency.code,
+                exchange = definition.exchange,
+                note = definition.note
+            )
+        )
     }
 
     override suspend fun deleteAssetDefinition(ticker: String) {
         dao.deleteAsset(ticker.uppercase())
     }
 
+    override suspend fun clearAssetHistory(ticker: String) {
+        dao.deleteTransactionsForTicker(ticker.uppercase())
+        dao.deletePricesForTicker(ticker.uppercase())
+    }
+
     override suspend fun refreshCurrentPrices() {
         // Future API implementation
     }
+
+    private fun TransactionEntity.toTrade() = PositionCalculator.Trade(
+        type = type,
+        quantity = quantity,
+        price = pricePerShare,
+        timestamp = timestamp
+    )
+
+    private fun AssetEntity.toDomain() = AssetDefinitionDomainModel(
+        ticker = ticker,
+        name = name,
+        currency = Currency.fromCode(currency),
+        category = AssetCategory.fromStorage(category),
+        exchange = exchange,
+        note = note
+    )
 }

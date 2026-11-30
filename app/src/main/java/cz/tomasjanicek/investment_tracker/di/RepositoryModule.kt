@@ -1,7 +1,11 @@
 package cz.tomasjanicek.investment_tracker.di
 
+import cz.tomasjanicek.investment_tracker.data.repository.DocumentRepositoryImpl
 import cz.tomasjanicek.investment_tracker.data.repository.PortfolioRepositoryImpl
+import cz.tomasjanicek.investment_tracker.data.repository.SettingsRepositoryImpl
+import cz.tomasjanicek.investment_tracker.domain.repository.DocumentRepository
 import cz.tomasjanicek.investment_tracker.domain.repository.PortfolioRepository
+import cz.tomasjanicek.investment_tracker.domain.repository.SettingsRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -27,4 +31,12 @@ abstract class RepositoryModule {
     abstract fun bindPortfolioRepository(
         portfolioRepositoryImpl: PortfolioRepositoryImpl
     ): PortfolioRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSettingsRepository(impl: SettingsRepositoryImpl): SettingsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindDocumentRepository(impl: DocumentRepositoryImpl): DocumentRepository
 }

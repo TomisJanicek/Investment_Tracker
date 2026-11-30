@@ -21,6 +21,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import cz.tomasjanicek.investment_tracker.ui.common.ExpressiveDatePickerField
 import cz.tomasjanicek.investment_tracker.ui.common.ExpressiveTimePickerField
+import cz.tomasjanicek.investment_tracker.domain.model.Currency
+import cz.tomasjanicek.investment_tracker.ui.common.Formatters
+import cz.tomasjanicek.investment_tracker.ui.theme.finance
 import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -64,7 +67,7 @@ fun ManagePricesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Správa cen aktiv", fontWeight = FontWeight.Bold) },
+                title = { Text("Aktuální ceny") },
                 navigationIcon = {
                     IconButton(onClick = { onAction(ManagePricesAction.OnBackClicked) }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zpět")
@@ -109,10 +112,10 @@ fun PriceHistoryExpandableCard(
     Card(
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isExpanded) 
+            containerColor = if (isExpanded)
                 MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f) // Jemná zlatá při rozbalení
-            else 
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) // Periwinkle Blue
+            else
+                MaterialTheme.finance.card
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -128,15 +131,14 @@ fun PriceHistoryExpandableCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = item.ticker,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        text = item.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Aktuálně: ${formatCurrency(item.currentPrice)}",
+                        text = "${item.ticker}  ·  aktuálně ${formatCurrency(item.currentPrice, item.currency)}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -206,7 +208,7 @@ fun PriceHistoryExpandableCard(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                                     )
                                     Text(
-                                        text = formatCurrency(historyItem.price),
+                                        text = formatCurrency(historyItem.price, item.currency),
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -275,7 +277,7 @@ fun BottomSheetContent(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(16.dp)) {
-                        Text(text = "Cena: ${formatCurrency(it.price)}", fontWeight = FontWeight.Bold)
+                        Text(text = "Cena: ${formatCurrency(it.price, state.expandedCurrency)}", fontWeight = FontWeight.Bold)
                         Text(text = "Datum: ${it.dateTimeFormatted}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -285,7 +287,8 @@ fun BottomSheetContent(
             OutlinedTextField(
                 value = state.priceInput,
                 onValueChange = { onAction(ManagePricesAction.OnPriceInputChanged(it)) },
-                label = { Text("Cena (CZK)") },
+                label = { Text("Cena (${state.expandedCurrency.code})") },
+                suffix = { Text(state.expandedCurrency.symbol) },
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 shape = RoundedCornerShape(16.dp),
@@ -359,7 +362,5 @@ fun BottomSheetContent(
     }
 }
 
-private fun formatCurrency(value: BigDecimal): String {
-    val format = NumberFormat.getCurrencyInstance(Locale("cs", "CZ"))
-    return format.format(value)
-}
+private fun formatCurrency(value: BigDecimal, currency: Currency): String =
+    Formatters.price(value, currency)

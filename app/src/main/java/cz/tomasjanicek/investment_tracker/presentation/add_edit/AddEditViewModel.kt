@@ -10,7 +10,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.math.BigDecimal
+import cz.tomasjanicek.investment_tracker.ui.common.Formatters
 import java.time.LocalDateTime
 import javax.inject.Inject
 
@@ -51,6 +51,7 @@ class AddEditViewModel @Inject constructor(
             is AddEditAction.OnTimeChanged -> _uiState.update { it.copy(time = action.time) }
             is AddEditAction.OnDropdownExpandedChanged -> _uiState.update { it.copy(isDropdownExpanded = action.expanded) }
             is AddEditAction.OnTypeDropdownExpandedChanged -> _uiState.update { it.copy(isTypeDropdownExpanded = action.expanded) }
+            is AddEditAction.OnPriceModeChanged -> _uiState.update { it.copy(priceMode = action.mode, price = "") }
             AddEditAction.OnSaveClicked -> saveTransaction()
             AddEditAction.OnBackClicked -> {
                 viewModelScope.launch { _events.send(AddEditEvent.NavigateBack) }
@@ -65,16 +66,15 @@ class AddEditViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, errorMessage = null) }
             try {
-                val cleanQty = state.quantity.replace(',', '.').trim()
-                val cleanPrice = state.price.replace(',', '.').trim()
-                
+                val quantity = requireNotNull(Formatters.parseInput(state.quantity)) { "Neplatný počet kusů." }
+                val unitPrice = requireNotNull(state.unitPrice) { "Neplatná cena." }
                 val timestamp = LocalDateTime.of(state.date, state.time)
 
                 addTransactionUseCase(
                     ticker = state.ticker,
                     type = state.type,
-                    quantity = BigDecimal(cleanQty),
-                    price = BigDecimal(cleanPrice),
+                    quantity = quantity,
+                    price = unitPrice,
                     timestamp = timestamp
                 )
                 
@@ -83,7 +83,7 @@ class AddEditViewModel @Inject constructor(
                 delay(2000) // Čas na animaci
                 _events.send(AddEditEvent.NavigateBack)
             } catch (e: Exception) {
-                _uiState.update { it.copy(isSaving = false, errorMessage = "Chyba při ukládání: ${e.message}") }
+                _uiState.update { it.copy(isSaving = false, errorMessage = e.message ?: "Transakci se nepodařilo uložit.") }
             }
         }
     }

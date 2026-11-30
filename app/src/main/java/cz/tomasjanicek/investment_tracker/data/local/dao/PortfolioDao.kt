@@ -32,6 +32,9 @@ interface PortfolioDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(transaction: TransactionEntity): Long
 
+    @Query("DELETE FROM transactions WHERE ticker = :ticker")
+    suspend fun deleteTransactionsForTicker(ticker: String)
+
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteTransaction(id: Long)
 
@@ -49,6 +52,9 @@ interface PortfolioDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAssetPrice(assetPrice: AssetPriceEntity)
+
+    @Query("DELETE FROM asset_prices WHERE ticker = :ticker")
+    suspend fun deletePricesForTicker(ticker: String)
 
     @Query("DELETE FROM asset_prices WHERE ticker = :ticker AND timestamp = :timestamp")
     suspend fun deleteAssetPrice(ticker: String, timestamp: LocalDateTime)
