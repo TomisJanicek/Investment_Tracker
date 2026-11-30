@@ -18,6 +18,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.style.TextOverflow
+import cz.tomasjanicek.investment_tracker.domain.model.AssetCategory
+import cz.tomasjanicek.investment_tracker.domain.model.Currency
+import cz.tomasjanicek.investment_tracker.ui.common.AssetAvatar
+import cz.tomasjanicek.investment_tracker.ui.common.EmptyState
+import cz.tomasjanicek.investment_tracker.ui.common.Tag
+import cz.tomasjanicek.investment_tracker.ui.common.label
+import cz.tomasjanicek.investment_tracker.ui.theme.finance
+import androidx.compose.material.icons.outlined.Inventory2
 import kotlinx.coroutines.flow.Flow
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,7 +66,7 @@ fun ManageAssetsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Správa aktiv (Ticketů)", fontWeight = FontWeight.Bold) },
+                title = { Text("Správa aktiv") },
                 navigationIcon = {
                     IconButton(onClick = { onAction(ManageAssetsAction.OnBackClicked) }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zpět")
@@ -80,6 +93,14 @@ fun ManageAssetsScreen(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
+        } else if (state.assets.isEmpty()) {
+            EmptyState(
+                icon = Icons.Outlined.Inventory2,
+                title = "Žádná aktiva",
+                message = "Aktivum se založí automaticky s první transakcí nebo importem. Tady mu můžeš nastavit měnu, typ a burzu.",
+                primaryAction = "Přidat aktivum" to { onAction(ManageAssetsAction.OnShowAddSheet) },
+                modifier = Modifier.padding(paddingValues)
+            )
         } else {
             LazyColumn(
                 modifier = Modifier
@@ -107,44 +128,45 @@ fun AssetDefinitionItem(
     onDelete: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-        )
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.finance.card),
+        modifier = Modifier.clip(MaterialTheme.shapes.large).clickable(onClick = onEdit)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            AssetAvatar(ticker = asset.ticker, name = asset.name)
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = asset.ticker,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    text = asset.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = asset.name,
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = asset.ticker,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Tag(asset.currency.code)
+                    Tag(asset.category.label)
+                    asset.exchange?.let { Tag(it) }
+                }
             }
-
-            Row {
-                IconButton(onClick = onEdit) {
-                    Icon(Icons.Default.Edit, contentDescription = "Upravit", tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = "Smazat", tint = MaterialTheme.colorScheme.error.copy(alpha = 0.6f))
-                }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Default.Delete, contentDescription = "Smazat", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AssetBottomSheetContent(
     state: ManageAssetsUiState,
@@ -153,9 +175,10 @@ fun AssetBottomSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp)
             .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         val title = when (state.bottomSheetMode) {
             AssetBottomSheetMode.ADD -> "Nové aktivum"
@@ -178,7 +201,7 @@ fun AssetBottomSheetContent(
             OutlinedTextField(
                 value = state.tickerInput,
                 onValueChange = { onAction(ManageAssetsAction.OnTickerInputChanged(it)) },
-                label = { Text("Ticker (např. AAPL)") },
+                label = { Text("Ticker / ISIN (např. AAPL)") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
@@ -197,12 +220,62 @@ fun AssetBottomSheetContent(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.secondary,
-                    focusedLabelColor = MaterialTheme.colorScheme.secondary,
-                    cursorColor = MaterialTheme.colorScheme.secondary
-                )
+                colors = fieldColors()
             )
+
+            FieldLabel("Měna")
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                Currency.entries.forEachIndexed { index, currency ->
+                    SegmentedButton(
+                        selected = state.currencyInput == currency,
+                        onClick = { onAction(ManageAssetsAction.OnCurrencyChanged(currency)) },
+                        shape = SegmentedButtonDefaults.itemShape(index, Currency.entries.size),
+                        colors = SegmentedButtonDefaults.colors(
+                            activeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            activeContentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    ) { Text("${currency.code} ${currency.symbol}") }
+                }
+            }
+
+            FieldLabel("Typ aktiva")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssetCategory.entries.forEach { category ->
+                    FilterChip(
+                        selected = state.categoryInput == category,
+                        onClick = { onAction(ManageAssetsAction.OnCategoryChanged(category)) },
+                        label = { Text(category.label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = state.exchangeInput,
+                onValueChange = { onAction(ManageAssetsAction.OnExchangeInputChanged(it)) },
+                label = { Text("Burza / broker (nepovinné)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = fieldColors()
+            )
+
+            OutlinedTextField(
+                value = state.noteInput,
+                onValueChange = { onAction(ManageAssetsAction.OnNoteInputChanged(it)) },
+                label = { Text("Poznámka (nepovinné)") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                shape = RoundedCornerShape(16.dp),
+                colors = fieldColors()
+            )
+
+            state.errorMessage?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -248,3 +321,15 @@ fun AssetBottomSheetContent(
         }
     }
 }
+
+@Composable
+private fun FieldLabel(text: String) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = MaterialTheme.colorScheme.secondary,
+    focusedLabelColor = MaterialTheme.colorScheme.secondary,
+    cursorColor = MaterialTheme.colorScheme.secondary
+)

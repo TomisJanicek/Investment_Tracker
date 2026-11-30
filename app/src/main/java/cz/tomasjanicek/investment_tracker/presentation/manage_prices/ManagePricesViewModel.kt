@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import cz.tomasjanicek.investment_tracker.domain.usecase.DeleteAssetPriceUseCase
 import cz.tomasjanicek.investment_tracker.domain.usecase.EditAssetPriceUseCase
 import cz.tomasjanicek.investment_tracker.domain.usecase.GetAssetPricesUseCase
+import cz.tomasjanicek.investment_tracker.domain.usecase.GetDefinedAssetsUseCase
 import cz.tomasjanicek.investment_tracker.domain.usecase.GetPriceHistoryUseCase
+import cz.tomasjanicek.investment_tracker.ui.common.Formatters
 import cz.tomasjanicek.investment_tracker.domain.usecase.UpdateAssetPriceUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,6 +26,7 @@ import javax.inject.Inject
 class ManagePricesViewModel @Inject constructor(
     private val getAssetPricesUseCase: GetAssetPricesUseCase,
     private val getPriceHistoryUseCase: GetPriceHistoryUseCase,
+    private val getDefinedAssetsUseCase: GetDefinedAssetsUseCase,
     private val updateAssetPriceUseCase: UpdateAssetPriceUseCase,
     private val editAssetPriceUseCase: EditAssetPriceUseCase,
     private val deleteAssetPriceUseCase: DeleteAssetPriceUseCase
@@ -49,25 +52,28 @@ class ManagePricesViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            combine(pricesFlow, historyFlow, expandedTicker, _uiState) { domainPrices, history, expanded, state ->
+            combine(pricesFlow, historyFlow, expandedTicker, getDefinedAssetsUseCase(), _uiState) { domainPrices, history, expanded, definitions, state ->
+                val definitionMap = definitions.associateBy { it.ticker }
                 state.copy(
                     isLoading = false,
                     expandedTicker = expanded,
                     prices = domainPrices.map { (ticker, price) ->
                         AssetPriceUiModel(
                             ticker = ticker,
+                            name = definitionMap[ticker]?.name ?: ticker,
+                            currency = definitionMap[ticker]?.currency ?: cz.tomasjanicek.investment_tracker.domain.model.Currency.BASE,
                             currentPrice = price,
                             history = if (ticker == expanded) {
                                 history.map { 
                                     PriceHistoryUiModel(
                                         it.price, 
-                                        it.timestamp.format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")),
+                                        Formatters.dateTime(it.timestamp),
                                         it.timestamp
                                     ) 
                                 }
                             } else emptyList()
                         )
-                    }.sortedBy { it.ticker }
+                    }.sortedBy { it.name.lowercase() }
                 )
             }.collect { newState ->
                 _uiState.value = newState
@@ -95,7 +101,7 @@ class ManagePricesViewModel @Inject constructor(
                     isBottomSheetVisible = true,
                     bottomSheetMode = BottomSheetMode.EDIT,
                     targetPricePoint = action.pricePoint,
-                    priceInput = action.pricePoint.price.toString(),
+                    priceInput = action.pricePoint.price.stripTrailingZeros().toPlainString().replace('.', ','),
                     selectedDate = action.pricePoint.timestamp.toLocalDate(),
                     selectedTime = action.pricePoint.timestamp.toLocalTime()
                 ) }
@@ -127,13 +133,13 @@ class ManagePricesViewModel @Inject constructor(
             try {
                 when (state.bottomSheetMode) {
                     BottomSheetMode.ADD -> {
-                        val cleanPrice = state.priceInput.replace(',', '.').trim()
+                        val cleanPrice = state.priceInput.replace(" ", "").replace(',', '.').trim()
                         val timestamp = LocalDateTime.of(state.selectedDate, state.selectedTime)
                         updateAssetPriceUseCase(ticker, BigDecimal(cleanPrice), timestamp)
                     }
                     BottomSheetMode.EDIT -> {
                         val oldTimestamp = state.targetPricePoint?.timestamp ?: return@launch
-                        val cleanPrice = state.priceInput.replace(',', '.').trim()
+                        val cleanPrice = state.priceInput.replace(" ", "").replace(',', '.').trim()
                         val newTimestamp = LocalDateTime.of(state.selectedDate, state.selectedTime)
                         editAssetPriceUseCase(ticker, oldTimestamp, BigDecimal(cleanPrice), newTimestamp)
                     }
